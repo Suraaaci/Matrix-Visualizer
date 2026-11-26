@@ -355,7 +355,7 @@
     font-variant-numeric: tabular-nums;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  .sp-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .sp-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
   .sp-steps button {
     padding: 7px 0; font-size: 13px;
     background: transparent; color: var(--text-4);
@@ -368,37 +368,50 @@
     background: var(--accent-soft); color: var(--accent); border-color: var(--accent);
   }
 
+  .sp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .sp-actions button {
+    padding: 9px 0; font-size: 13px;
+    background: var(--surface-2); color: var(--text-2);
+    border: 1px solid var(--border-2); border-radius: 6px;
+    cursor: pointer; transition: all .15s;
+  }
+  .sp-actions button:hover { background: var(--surface-3); color: var(--text); }
+  .sp-actions button:active { transform: scale(.97); }
+  #spZero { color: var(--accent-2); }
+  #spZero:hover { background: var(--accent-2-soft); border-color: var(--accent-2); }
+
   /* ================= 移动端 ================= */
   .mobile-bar { display: none; }
   .mobile-theme { display: none; }
 
   @media (max-width: 1024px) {
-    /* 底栏高度含安全区，按钮才有足够高度 */
-    :root { --bar-h: calc(76px + env(safe-area-inset-bottom)); }
-
     html, body {
       overscroll-behavior: none;
       -webkit-text-size-adjust: 100%;
     }
     * { -webkit-tap-highlight-color: transparent; }
 
+    /* 用 fixed 定位而不是 100vh 容器：
+       iOS Safari 的 100vh 比可见区域高，absolute 的底栏会被推出屏幕 */
     .app {
       display: block;
-      position: relative;
-      height: 100vh;
+      position: static;
+      height: auto;
       --sheet-h: 0px;
     }
     .app.sheet-open { --sheet-h: 54vh; }
 
     .stage-wrap {
-      position: absolute; top: 0; left: 0; right: 0;
-      bottom: calc(var(--bar-h) + var(--sheet-h));
+      position: fixed; top: 0; left: 0; right: 0;
+      bottom: calc(76px + var(--sheet-h));
+      bottom: calc(76px + env(safe-area-inset-bottom) + var(--sheet-h));
       transition: bottom .26s ease;
     }
 
     .panel {
-      position: absolute; left: 0; right: 0;
-      bottom: var(--bar-h);
+      position: fixed; left: 0; right: 0;
+      bottom: 76px;
+      bottom: calc(76px + env(safe-area-inset-bottom));
       height: var(--sheet-h);
       width: auto;
       padding: 12px 14px 16px;
@@ -417,8 +430,10 @@
 
     .mobile-bar {
       display: flex;
-      position: absolute; left: 0; right: 0; bottom: 0;
-      height: var(--bar-h);
+      position: fixed; left: 0; right: 0; bottom: 0;
+      height: 76px;
+      height: calc(76px + env(safe-area-inset-bottom));
+      padding: 10px 12px;
       padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
       gap: 10px;
       background: var(--panel);
@@ -468,10 +483,11 @@
     .mod-body { padding: 0 13px 13px; }
     .mod-sum { max-width: 110px; }
 
-    .spinner { left: 50% !important; transform: translateX(-50%); bottom: calc(var(--bar-h) + 12px); top: auto !important; width: 240px; }
+    .spinner { left: 50% !important; transform: translateX(-50%); bottom: 88px; bottom: calc(76px + env(safe-area-inset-bottom) + 12px); top: auto !important; width: 240px; }
     .sp-btn { width: 58px; height: 52px; font-size: 26px; }
     .sp-val { height: 52px; font-size: 21px; }
     .sp-steps button { padding: 10px 0; font-size: 14px; }
+    .sp-actions button { padding: 12px 0; font-size: 15px; }
   }
 </style>
 </head>
@@ -495,13 +511,13 @@
         <span class="chev">▾</span>
       </header>
       <div class="mod-body">
-        <div class="seg" id="segMode">
-          <button class="active" data-v="single">单个矩阵</button>
-          <button data-v="product">A × B</button>
-        </div>
         <div class="seg" id="segDim">
           <button class="active" data-v="2">2 × 2</button>
           <button data-v="3">3 × 3</button>
+        </div>
+        <div class="seg" id="segMode">
+          <button class="active" data-v="single">单个矩阵</button>
+          <button data-v="product">A × B</button>
         </div>
 
         <div class="mlabel"><span>矩阵 A</span><span class="tag" id="tagA"></span></div>
@@ -676,9 +692,14 @@
     <button class="sp-btn" id="spPlus">+</button>
   </div>
   <div class="sp-steps" id="spSteps">
-    <button data-s="1">1</button>
+    <button data-s="10">10</button>
+    <button data-s="1" class="on">1</button>
     <button data-s="0.5">0.5</button>
-    <button data-s="0.1" class="on">0.1</button>
+    <button data-s="0.1">0.1</button>
+  </div>
+  <div class="sp-actions">
+    <button id="spZero">归零</button>
+    <button id="spCancel">关闭</button>
   </div>
 </div>
 
@@ -700,12 +721,8 @@
       gridT2: 'rgba(77, 208, 225, .16)',
       gridT3: 'rgba(77, 208, 225, .13)',
       circle: 'rgba(255, 183, 77, .55)',
-      areaPosFill: 'rgba(77, 208, 225, .13)',
-      areaNegFill: 'rgba(255, 138, 101, .15)',
-      areaPos: 'rgba(77, 208, 225, .7)',
-      areaNeg: 'rgba(255, 138, 101, .75)',
-      areaPosText: 'rgba(77, 208, 225, .95)',
-      areaNegText: 'rgba(255, 138, 101, .95)',
+      areaPosRgb: [77, 208, 225],
+      areaNegRgb: [255, 138, 101],
       basis: ['#4dd0e1', '#ffb74d', '#c792ea'],
       handleRing: 'rgba(255, 255, 255, .55)',
       handleEdge: 'rgba(14, 17, 22, .85)',
@@ -722,12 +739,8 @@
       gridT2: 'rgba(14, 116, 144, .20)',
       gridT3: 'rgba(14, 116, 144, .14)',
       circle: 'rgba(180, 83, 9, .55)',
-      areaPosFill: 'rgba(14, 116, 144, .10)',
-      areaNegFill: 'rgba(185, 28, 28, .10)',
-      areaPos: 'rgba(14, 116, 144, .70)',
-      areaNeg: 'rgba(185, 28, 28, .70)',
-      areaPosText: '#0e7490',
-      areaNegText: '#b91c1c',
+      areaPosRgb: [14, 116, 144],
+      areaNegRgb: [185, 28, 28],
       basis: ['#0e7490', '#b45309', '#6d28d9'],
       handleRing: 'rgba(15, 23, 42, .35)',
       handleEdge: '#ffffff',
@@ -1093,6 +1106,20 @@
     ctx.textAlign = 'left';
   }
 
+  // ==================== 面积 / 体积配色 ====================
+  // 行列式过零时颜色渐变到中性灰，避免青↔红硬切换造成「闪烁」
+  const AREA_NEUTRAL = [128, 140, 155];
+  const AREA_SOFT_ZONE = 0.12;   // |det| 小于它开始向中性色过渡
+
+  function areaColor(p, dt, alpha) {
+    const k = Math.min(1, Math.abs(dt) / AREA_SOFT_ZONE);
+    const tgt = dt >= 0 ? p.areaPosRgb : p.areaNegRgb;
+    const r = Math.round(AREA_NEUTRAL[0] + (tgt[0] - AREA_NEUTRAL[0]) * k);
+    const g = Math.round(AREA_NEUTRAL[1] + (tgt[1] - AREA_NEUTRAL[1]) * k);
+    const b = Math.round(AREA_NEUTRAL[2] + (tgt[2] - AREA_NEUTRAL[2]) * k);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
   // ==================== 2D 绘制 ====================
   function drawArrow2(x1, y1, x2, y2, color, width) {
     ctx.strokeStyle = color;
@@ -1165,15 +1192,15 @@
       for (let i = 1; i < 4; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
       ctx.closePath();
       const dt = a * d - b * c;
-      ctx.fillStyle = dt >= 0 ? p.areaPosFill : p.areaNegFill;
+      ctx.fillStyle = areaColor(p, dt, 0.13);
       ctx.fill();
-      ctx.strokeStyle = dt >= 0 ? p.areaPos : p.areaNeg;
+      ctx.strokeStyle = areaColor(p, dt, 0.72);
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
       const cxw = (pts[0][0] + pts[1][0] + pts[2][0] + pts[3][0]) / 4;
       const cyw = (pts[0][1] + pts[1][1] + pts[2][1] + pts[3][1]) / 4;
-      ctx.fillStyle = dt >= 0 ? p.areaPosText : p.areaNegText;
+      ctx.fillStyle = areaColor(p, dt, 0.95);
       ctx.font = '13px ui-monospace, Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.fillText('面积 ' + Math.abs(dt).toFixed(2), sx(cxw), sy(cyw) + 4);
@@ -1316,11 +1343,11 @@
           if (diff === 1) edges.push([V[i], V[j]]);
         }
       const dt = det(M);
-      const col = dt >= 0 ? p.areaPos : p.areaNeg;
+      const col = areaColor(p, dt, 0.78);
       for (const [p1, p2] of edges) line3(M, p1, p2, col, 1.6);
 
       const cen = project3(applyM(M, [0.5, 0.5, 0.5]));
-      ctx.fillStyle = dt >= 0 ? p.areaPosText : p.areaNegText;
+      ctx.fillStyle = areaColor(p, dt, 0.95);
       ctx.font = '13px ui-monospace, Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.fillText('体积 ' + Math.abs(dt).toFixed(2), cen[0], cen[1]);
@@ -1581,7 +1608,22 @@
     updateBadges();
   }
 
+  // 振幅为 0 的格子直接取消时间函数，避免下次输入时又自动生效
+  function clearTrigIfZero() {
+    let changed = false;
+    for (let i = 0; i < state.dim; i++) {
+      for (let j = 0; j < state.dim; j++) {
+        if (state.trigDraft[i][j] !== 0 && Math.abs(state.draft.A[i][j]) < 1e-12) {
+          state.trigDraft[i][j] = 0;
+          changed = true;
+        }
+      }
+    }
+    if (changed) updateBadges();
+  }
+
   function markDirty() {
+    clearTrigIfZero();
     const dirty = !sameMat(state.draft.A, state.applied.A)
       || !trigEquals()
       || (state.mode === 'product' && !sameMat(state.draft.B, state.applied.B));
@@ -1594,7 +1636,7 @@
   // ==================== 数值调节器 ====================
   const spinner = el('spinner');
   let spInput = null;
-  let spStep = 0.1;
+  let spStep = 1;
   let spTimer = null, spRepeat = null;
 
   function spShow() {
@@ -1668,6 +1710,21 @@
     [...el('spSteps').children].forEach(x => x.classList.remove('on'));
     b.classList.add('on');
     spStep = parseFloat(b.dataset.s);
+  });
+
+  // 归零：直接把这个格子置 0，面板保持打开
+  el('spZero').addEventListener('click', () => {
+    if (!spInput) return;
+    spInput.value = 0;
+    state.draft[spInput.dataset.which][+spInput.dataset.i][+spInput.dataset.j] = 0;
+    el('spVal').textContent = '0';
+    markDirty();
+  });
+
+  // 关闭：收起面板，已改的数值保留
+  el('spCancel').addEventListener('click', () => {
+    if (!spInput) return;
+    closeSpinner();
   });
 
   document.addEventListener('pointerdown', (e) => {
