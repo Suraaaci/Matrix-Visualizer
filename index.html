@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -480,7 +480,7 @@
         <h1>可视化矩阵</h1>
         <div class="sub">输入 → 确认 → 演示</div>
       </div>
-      <button class="theme-btn" id="btnTheme" title="切换深浅主题">☀</button>
+      <button class="theme-btn" id="btnTheme" title="切换深浅主题">☾</button>
     </div>
 
     <section class="mod" data-open="true">
@@ -590,7 +590,7 @@
   <!-- ============ 中间：画布 ============ -->
   <main class="stage-wrap">
     <canvas id="stage"></canvas>
-    <button class="mobile-theme" id="btnTheme2" title="切换深浅主题">☀</button>
+    <button class="mobile-theme" id="btnTheme2" title="切换深浅主题">☾</button>
   </main>
 
   <!-- ============ 右侧：性质与视图 ============ -->
@@ -734,7 +734,7 @@
     },
   };
 
-  let theme = 'dark';
+  let theme = 'light';
   const P = () => PAL[theme];
 
   function applyTheme(t, save) {
@@ -747,7 +747,7 @@
     el('btnTheme2').textContent = icon;
     el('btnTheme2').title = tip;
     if (save) {
-      try { localStorage.setItem('matrix-vis-theme', t); } catch { /* 忽略 */ }
+      try { localStorage.setItem('matrix-vis-theme-v2', t); } catch { /* 忽略 */ }
     }
     paintCells();
   }
@@ -2264,9 +2264,10 @@
   }
 
   // ==================== 启动 ====================
-  let savedTheme = 'dark';
+  // 默认浅色；这里用新的存储键，让「以前选过深色」的浏览器也能看到新的默认值
+  let savedTheme = 'light';
   try {
-    const t = localStorage.getItem('matrix-vis-theme');
+    const t = localStorage.getItem('matrix-vis-theme-v2');
     if (t === 'light' || t === 'dark') savedTheme = t;
   } catch { /* 忽略 */ }
 
