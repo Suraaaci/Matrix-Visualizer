@@ -216,9 +216,9 @@
   }
   .presets button:hover { background: var(--surface-3); color: var(--text); }
 
-  .confirmbar { display: flex; gap: 8px; align-items: center; margin-top: 13px; }
+  .confirmbar { display: flex; gap: 7px; align-items: center; margin-top: 13px; }
   #btnConfirm {
-    flex: 1; padding: 12px 0; font-size: 15px; font-weight: 500;
+    flex: 1; min-width: 0; padding: 12px 0; font-size: 15px; font-weight: 500;
     background: var(--surface-2); color: var(--text);
     border: 1px solid var(--border-2); border-radius: 7px; cursor: pointer;
     transition: all .18s;
@@ -229,12 +229,16 @@
     box-shadow: 0 0 0 3px var(--accent-soft);
   }
   html[data-theme="light"] #btnConfirm.dirty { color: #ffffff; }
-  #btnReset2 {
-    padding: 12px 15px; font-size: 14px;
+  #btnReset2, #btnReset3 {
+    flex: none; padding: 12px 12px; font-size: 14px;
     background: var(--surface-2); color: var(--text-2);
     border: 1px solid var(--border-2); border-radius: 7px; cursor: pointer;
+    transition: all .15s;
   }
-  #btnReset2:hover { background: var(--surface-3); }
+  #btnReset2:hover, #btnReset3:hover:not(:disabled) { background: var(--surface-3); }
+  #btnReset3:disabled {
+    opacity: .35; cursor: not-allowed;
+  }
 
   .status { font-size: 13px; text-align: center; margin-top: 9px; color: var(--text-4); min-height: 17px; }
   .status.dirty { color: var(--accent-2); }
@@ -549,7 +553,8 @@
 
         <div class="confirmbar">
           <button id="btnConfirm">确认并演示</button>
-          <button id="btnReset2">重置</button>
+          <button id="btnReset2" title="清空矩阵并倒带">重置</button>
+          <button id="btnReset3" title="回到起点 t=0 并暂停" disabled>复位</button>
         </div>
         <div class="status" id="status">已应用</div>
       </div>
@@ -699,7 +704,7 @@
   </div>
   <div class="sp-actions">
     <button id="spZero">归零</button>
-    <button id="spCancel">关闭</button>
+    <button id="spCancel">完成</button>
   </div>
 </div>
 
@@ -931,24 +936,30 @@
     setTimeout(resize, 320);
   }
 
+  function closeSheet() {
+    appEl.classList.remove('sheet-open');
+    appEl.dataset.sheet = '';
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.mobile-bar button').forEach(b => b.classList.remove('on'));
+    scheduleResize();
+  }
+
   function setSheet(name) {
     if (!isMobile()) return;
     const isOpen = appEl.classList.contains('sheet-open') && appEl.dataset.sheet === name;
 
     if (isOpen) {
-      appEl.classList.remove('sheet-open');
-      appEl.dataset.sheet = '';
-      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
-    } else {
-      appEl.classList.add('sheet-open');
-      appEl.dataset.sheet = name;
-      document.querySelectorAll('.panel').forEach(p => {
-        p.classList.toggle('active', p.id === (name === 'left' ? 'panelLeft' : 'panelRight'));
-      });
+      closeSheet();
+      return;
     }
 
+    appEl.classList.add('sheet-open');
+    appEl.dataset.sheet = name;
+    document.querySelectorAll('.panel').forEach(p => {
+      p.classList.toggle('active', p.id === (name === 'left' ? 'panelLeft' : 'panelRight'));
+    });
     document.querySelectorAll('.mobile-bar button').forEach(b => {
-      b.classList.toggle('on', !isOpen && b.dataset.panel === name);
+      b.classList.toggle('on', b.dataset.panel === name);
     });
 
     scheduleResize();
@@ -1487,7 +1498,17 @@
     updateSummaries(dt);
   }
 
+  // 「复位」只在有时间函数时可用
+  let resetBtnOn = null;
+  function updateResetBtn() {
+    const on = hasTrig();
+    if (on === resetBtnOn) return;
+    resetBtnOn = on;
+    el('btnReset3').disabled = !on;
+  }
+
   function updateSummaries(dt) {
+    updateResetBtn();
     const live = (trig, mat) => trig.reduce((s, row, i) =>
       s + row.filter((v, j) => v !== 0 && Math.abs(mat[i][j]) > 1e-12).length, 0);
     const nTrig = live(state.trig, state.applied.A);
@@ -1554,6 +1575,7 @@
           markDirty();
         });
         inp.addEventListener('focus', () => openSpinner(inp));
+        inp.addEventListener('blur', () => settleTrig());
         cell.appendChild(inp);
 
         if (which === 'A') {
@@ -1608,8 +1630,9 @@
     updateBadges();
   }
 
-  // 振幅为 0 的格子直接取消时间函数，避免下次输入时又自动生效
-  function clearTrigIfZero() {
+  // 只在「编辑结束」时检查：数值确实停在 0 才取消时间函数。
+  // 这样用调节器从 1 调到 -1 途经 0 时，不会被误取消。
+  function settleTrig() {
     let changed = false;
     for (let i = 0; i < state.dim; i++) {
       for (let j = 0; j < state.dim; j++) {
@@ -1619,11 +1642,13 @@
         }
       }
     }
-    if (changed) updateBadges();
+    if (changed) {
+      updateBadges();
+      markDirty();
+    }
   }
 
   function markDirty() {
-    clearTrigIfZero();
     const dirty = !sameMat(state.draft.A, state.applied.A)
       || !trigEquals()
       || (state.mode === 'product' && !sameMat(state.draft.B, state.applied.B));
@@ -1677,6 +1702,7 @@
     spInput = null;
     spinner.classList.add('hidden');
     stopRepeat();
+    settleTrig();   // 编辑结束，此时才判断是否该取消时间函数
   }
 
   function startRepeat(dir) {
@@ -1755,6 +1781,7 @@
   }
 
   function confirmAndPlay() {
+    settleTrig();   // 确认前先结算，避免把「停在 0」的时间函数带进已应用状态
     state.applied.A = clone(state.draft.A);
     state.applied.B = clone(state.draft.B);
     state.trig = clone(state.trigDraft);
@@ -1762,7 +1789,49 @@
     updateBadges();
     markDirty();
     saveHistory();
-    startPlay(0, 1, state.mode === 'product' ? 1800 : 900);
+
+    if (hasTrig()) {
+      // 有时间函数时不做 0→1 的形变过渡：
+      // 否则「形变」和「周期振动」叠加，开头会抽搐一下
+      state.playing = null;
+      state.t = 1;
+      el('sT').value = 1;
+      el('vT').textContent = '100%';
+      state.fadeStart = performance.now();
+      resumeTime();
+    } else {
+      startPlay(0, 1, state.mode === 'product' ? 1800 : 900);
+    }
+    updateResetBtn();
+  }
+
+  // 复位：冻结当前相位，平滑退回 t=0 后静止，等用户再按「确认并演示」
+  function backToStart() {
+    if (!hasTrig()) return;
+
+    // 先停住振动，让画面只做「退回原点」这一个动作，避免两种运动叠加
+    state.timePaused = true;
+    el('btnTime').textContent = '▶ 继续时间';
+
+    const finish = () => {
+      state.clock = 0;
+      state.t = 0;
+      el('sT').value = 0;
+      el('vT').textContent = '0%';
+      // 高亮「确认并演示」，提示还要再按一次才会继续
+      el('btnConfirm').classList.add('dirty');
+      const st = el('status');
+      st.textContent = '已回到起点，点「确认并演示」重新播放';
+      st.classList.add('dirty');
+    };
+
+    if (state.t <= 0.001) {
+      // 已经在起点，不用再演一遍
+      state.playing = null;
+      finish();
+    } else {
+      playRange(state.t, 0, 620, finish);
+    }
   }
 
   function resetWithRewind() {
@@ -2006,6 +2075,7 @@
 
   el('btnConfirm').addEventListener('click', confirmAndPlay);
   el('btnReset2').addEventListener('click', resetWithRewind);
+  el('btnReset3').addEventListener('click', backToStart);
   el('btnPlay').addEventListener('click', () =>
     startPlay(0, 1, state.mode === 'product' ? 1800 : 900));
 
@@ -2123,6 +2193,13 @@
   }, { passive: false });
 
   canvas.addEventListener('pointerdown', (e) => {
+    // 移动端：点画面空白处收起展开的面板
+    if (isMobile() && appEl.classList.contains('sheet-open')) {
+      closeSheet();
+      e.preventDefault();
+      return;
+    }
+
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     // 双指：缩放 + 平移（触屏）
@@ -2267,6 +2344,7 @@
     if (e && canvas.hasPointerCapture(e.pointerId)) {
       canvas.releasePointerCapture(e.pointerId);
     }
+    settleTrig();   // 拖动结束，此时才判断是否该取消时间函数
   }
 
   canvas.addEventListener('pointerup', endDrag);
